@@ -34,7 +34,7 @@ jobs:
           WORKER_NAME: ${{ secrets.WORKER_NAME }}
         run: |
           # strip stray spaces/newlines that can sneak in when pasting the token
-          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"
+          export CLOUDFLARE_API_TOKEN="$(printf '%s\n' "$TOKEN" | tr -d '\r' | awk 'NF{print $1; exit}')"
           # diagnostics without revealing the token
-          echo "token: $(printf '%s' "$TOKEN" | wc -l) newlines, $(printf '%s' "$CLOUDFLARE_API_TOKEN" | wc -c) chars, charset ok: $(printf '%s' "$CLOUDFLARE_API_TOKEN" | grep -qE '^[A-Za-z0-9_-]+$' && echo yes || echo no)"
+          echo "token: $(printf '%s' "$TOKEN" | wc -l) newlines, using first line: $(printf '%s' "$CLOUDFLARE_API_TOKEN" | wc -c) chars"
           npx --yes wrangler@4 deploy --name "$(printf '%s' "$WORKER_NAME" | tr -d '[:space:]')"
