@@ -7,8 +7,8 @@
 и программу передач, собирает сайт (`build.py`) и выкладывает его на Cloudflare
 (секрет `CLOUDFLARE_API_TOKEN`).
 
-Секреты репозитория: `EDEM_PLAYLIST_URL`, `CLOUDFLARE_API_TOKEN`, `WORKER_NAME`, `SITE_HOST`
-(адрес сайта, он же стартовый параметр MSX).
+Секреты репозитория: `EDEM_PLAYLIST_URL`, `CLOUDFLARE_API_TOKEN`, `WORKER_NAME`
+(имя Worker; стартовый параметр MSX: `<WORKER_NAME>.barcadi24.workers.dev`).
 
 - `build.py` — сборка сайта в `site/`
 - `static/app.html` — меню, избранное, страница канала, настройки (interaction plugin)

@@ -25,7 +25,7 @@ jobs:
       - name: Build site
         env:
           EDEM_PLAYLIST_URL: ${{ secrets.EDEM_PLAYLIST_URL }}
-          SITE_HOST: ${{ secrets.SITE_HOST }}
+          SITE_HOST: ${{ secrets.WORKER_NAME }}.barcadi24.workers.dev
         run: python build.py
 
       - name: Deploy to Cloudflare
