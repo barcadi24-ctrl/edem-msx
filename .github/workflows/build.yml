@@ -35,4 +35,6 @@ jobs:
         run: |
           # strip stray spaces/newlines that can sneak in when pasting the token
           export CLOUDFLARE_API_TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"
+          # diagnostics without revealing the token
+          echo "token: $(printf '%s' "$TOKEN" | wc -l) newlines, $(printf '%s' "$CLOUDFLARE_API_TOKEN" | wc -c) chars, charset ok: $(printf '%s' "$CLOUDFLARE_API_TOKEN" | grep -qE '^[A-Za-z0-9_-]+$' && echo yes || echo no)"
           npx --yes wrangler@4 deploy --name "$(printf '%s' "$WORKER_NAME" | tr -d '[:space:]')"
