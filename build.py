@@ -14,7 +14,7 @@ import gzip, io, json, os, re, shutil, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
 
-HOST = os.environ.get("SITE_HOST", "").strip() or "example.workers.dev"
+HOST = re.sub(r"\s+", "", os.environ.get("SITE_HOST", "")) or "example.workers.dev"
 BASE = f"https://{HOST}"
 APP = f"{BASE}/msx/app.html"
 PLAYER = f"{BASE}/msx/player.html"
