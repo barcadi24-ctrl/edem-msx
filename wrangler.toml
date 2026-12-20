@@ -1,0 +1,9 @@
+# Static-assets Worker that serves the MSX site (built by build.py into ./site)
+# the real name is passed with --name from the WORKER_NAME secret
+name = "edem-msx"
+account_id = "df2e5fbe9d82a3f16dbccc3e635d827c"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[assets]
+directory = "./site"

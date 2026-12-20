@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Edem Player</title>
+<meta charset="UTF-8" />
+<style type="text/css">
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  #player { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain;
+            -webkit-transform-origin: 50% 50%; transform-origin: 50% 50%; }
+</style>
+<script type="text/javascript" src="//msx.benzac.de/js/tvx-plugin.min.js"></script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
+<script type="text/javascript">
+/* Edem player for Media Station X: hls.js + picture formats.
+   ES5 only (older Samsung TV browsers). */
+var FITS = {
+    contain: { name: "Вписать", fit: "contain", scale: 1 },
+    cover:   { name: "Заполнить (обрезать края)", fit: "cover", scale: 1 },
+    fill:    { name: "Растянуть", fit: "fill", scale: 1 },
+    zoom:    { name: "Увеличить", fit: "contain", scale: 1.2 }
+};
+var FIT_ORDER = ["contain", "cover", "fill", "zoom"];
+
+function store(key, value) {
+    try {
+        if (value === undefined) { return window.localStorage.getItem(key); }
+        window.localStorage.setItem(key, value);
+    } catch (e) {}
+    return null;
+}
+
+function param(name) {
+    var m = new RegExp("[?&]" + name + "=([^&]*)").exec(window.location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : null;
+}
+
+function applyFit(video, key, announce) {
+    var f = FITS[key] || FITS.contain;
+    video.style.objectFit = f.fit;
+    var t = f.scale !== 1 ? "scale(" + f.scale + ")" : "none";
+    video.style.webkitTransform = t;
+    video.style.transform = t;
+    if (announce) { TVXVideoPlugin.info("Формат: " + f.name, false, true); }
+}
+
+function EdemPlayer() {
+    var self = this;
+    var hls = null;
+    var video = null;
+    var ready = false;
+    var fitKey = param("fit") || store("edem.fit") || "contain";
+    var retries = 0;
+
+    var onWaiting = function() { TVXVideoPlugin.startLoading(); };
+    var onPlaying = function() {
+        retries = 0;
+        TVXVideoPlugin.stopLoading();
+        TVXVideoPlugin.setState(TVXVideoState.PLAYING);
+    };
+    var onPaused = function() { TVXVideoPlugin.setState(TVXVideoState.PAUSED); };
+    var onReady = function() {
+        if (!ready) {
+            ready = true;
+            TVXVideoPlugin.applyVolume();
+            TVXVideoPlugin.stopLoading();
+            TVXVideoPlugin.startPlayback();
+        }
+    };
+    var onEnded = function() { TVXVideoPlugin.setState(TVXVideoState.STOPPED); };
+
+    this.init = function() {
+        video = document.getElementById("player");
+        applyFit(video, fitKey, false);
+        var url = param("url");
+        if (!url) { TVXVideoPlugin.error("Нет ссылки на поток"); return; }
+        /* this page is served over https, so http streams would be blocked as
+           mixed content; Edem servers also answer over https */
+        var original = url;
+        if (window.location.protocol === "https:" && url.indexOf("http:") === 0) {
+            url = "https:" + url.substr(5);
+        }
+        video.addEventListener("waiting", onWaiting);
+        video.addEventListener("playing", onPlaying);
+        video.addEventListener("pause", onPaused);
+        video.addEventListener("canplay", onReady);
+        video.addEventListener("ended", onEnded);
+        TVXVideoPlugin.startLoading();
+        if (window.Hls && Hls.isSupported()) {
+            hls = new Hls({
+                liveSyncDurationCount: 4,
+                liveMaxLatencyDurationCount: 12,
+                maxBufferLength: 40,
+                backBufferLength: 30,
+                manifestLoadingMaxRetry: 6,
+                levelLoadingMaxRetry: 6,
+                fragLoadingMaxRetry: 6
+            });
+            hls.on(Hls.Events.ERROR, function(evt, data) {
+                if (!data || !data.fatal) { return; }
+                retries++;
+                if (retries > 8) {
+                    TVXVideoPlugin.error("Поток недоступен. Попробуйте позже или другой плеер.");
+                    hls.destroy();
+                    return;
+                }
+                if (retries === 3 && url !== original) {
+                    /* https did not work: try the original address */
+                    url = original;
+                    hls.loadSource(url);
+                    return;
+                }
+                if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                    hls.recoverMediaError();
+                } else {
+                    setTimeout(function() { if (hls) { hls.startLoad(); } }, 1500);
+                }
+            });
+            hls.loadSource(url);
+            hls.attachMedia(video);
+        } else {
+            /* native HLS (e.g. newer TVs/Safari) */
+            video.src = url;
+            video.load();
+        }
+    };
+    this.ready = function() {};
+    this.dispose = function() {
+        if (hls) { hls.destroy(); hls = null; }
+    };
+    this.play = function() { if (video) { var p = video.play(); if (p && p["catch"]) { p["catch"](function() {}); } } };
+    this.pause = function() { if (video) { video.pause(); } };
+    this.stop = function() { if (video) { video.pause(); } };
+    this.getDuration = function() {
+        var d = video ? video.duration : 0;
+        return isFinite(d) ? d : 0;
+    };
+    this.getPosition = function() { return video ? video.currentTime : 0; };
+    this.setPosition = function(position) { if (video && self.getDuration() > 0) { video.currentTime = position; } };
+    this.setVolume = function(volume) { if (video) { video.volume = volume / 100; } };
+    this.getVolume = function() { return video ? Math.round(video.volume * 100) : 100; };
+    this.setMuted = function(muted) { if (video) { video.muted = muted; } };
+    this.isMuted = function() { return video ? video.muted : false; };
+    this.getSpeed = function() { return 1; };
+    this.setSpeed = function(speed) {};
+    this.getUpdateData = function() {
+        return { position: self.getPosition(), duration: self.getDuration(), speed: 1 };
+    };
+    this.handleData = function(data) {
+        var msg = data && (data.message || (data.data && data.data.action)) || "";
+        if (msg.indexOf("fit:") === 0) {
+            var key = msg.substr(4);
+            if (key === "next") {
+                key = FIT_ORDER[(FIT_ORDER.indexOf(fitKey) + 1) % FIT_ORDER.length];
+            }
+            if (FITS[key]) {
+                fitKey = key;
+                store("edem.fit", key);
+                applyFit(video, key, true);
+            }
+        }
+    };
+    this.handleEvent = function(data) {};
+}
+
+TVXPluginTools.onReady(function() {
+    TVXVideoPlugin.setupPlayer(new EdemPlayer());
+    TVXVideoPlugin.init();
+});
+</script>
+</head>
+<body>
+<video id="player" playsinline="playsinline"></video>
+</body>
+</html>

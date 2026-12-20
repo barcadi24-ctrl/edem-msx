@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Edem TV</title>
+<meta charset="UTF-8" />
+<script type="text/javascript" src="//msx.benzac.de/js/tvx-plugin.min.js"></script>
+<script type="text/javascript">
+/* Edem TV interaction plugin: menu, favourites, channel page (EPG, archive,
+   picture format), settings. ES5 only. */
+var BASE = window.location.protocol + "//" + window.location.host;
+var APP = BASE + "/msx/app.html";
+var PLAYER = BASE + "/msx/player.html";
+var FIT_NAMES = { contain: "Вписать", cover: "Заполнить", fill: "Растянуть", zoom: "Увеличить" };
+var FIT_ORDER = ["contain", "cover", "fill", "zoom"];
+var DAYS = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+
+function store(key, value) {
+    try {
+        if (value === undefined) { return window.localStorage.getItem(key); }
+        if (value === null) { window.localStorage.removeItem(key); } else { window.localStorage.setItem(key, value); }
+    } catch (e) {}
+    return null;
+}
+function getFavs() {
+    try { return JSON.parse(store("edem.favs") || "[]") || []; } catch (e) { return []; }
+}
+function setFavs(list) { store("edem.favs", JSON.stringify(list)); }
+function isFav(id) { return getFavs().indexOf(id) >= 0; }
+function getJSON(url, ok, fail) {
+    var x = new XMLHttpRequest();
+    x.open("GET", url, true);
+    x.onreadystatechange = function() {
+        if (x.readyState !== 4) { return; }
+        if (x.status === 200) {
+            try { ok(JSON.parse(x.responseText)); return; } catch (e) {}
+        }
+        if (fail) { fail(x.status); }
+    };
+    x.send(null);
+}
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function hhmm(t) { var d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function dayLabel(t) {
+    var d = new Date(t * 1000), n = new Date();
+    var a = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    var b = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    var diff = Math.round((a - b) / 86400000);
+    if (diff === 0) { return "Сегодня"; }
+    if (diff === -1) { return "Вчера"; }
+    if (diff === 1) { return "Завтра"; }
+    return DAYS[d.getDay()] + " " + pad(d.getDate()) + "." + pad(d.getMonth() + 1);
+}
+function playerAction(url) { return "video:plugin:" + PLAYER + "?url=" + encodeURIComponent(url); }
+function archiveUrl(url, start, now) {
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "utc=" + start + "&lutc=" + now;
+}
+function esc(s) { return String(s || "").replace(/[{}]/g, ""); }
+
+function channelItem(ch) {
+    var item = {
+        title: ch.n,
+        titleFooter: String(ch.num),
+        playerLabel: ch.num + "  " + ch.f,
+        action: playerAction(ch.u),
+        properties: {
+            "button:content:icon": "list",
+            "button:content:action": "content:request:interaction:ch:" + ch.i + "@" + APP,
+            "button:speed:icon": "star",
+            "button:speed:action": "interaction:commit:message:fav:" + ch.i
+        }
+    };
+    if (ch.l) { item.image = ch.l; } else { item.icon = "msx-white-soft:live-tv"; }
+    var q = /\b(UHD|4K)\b/.test(ch.f) ? ["UHD", "msx-red"] : (/\b(FHD|HD)\b/.test(ch.f) ? ["HD", "msx-blue"] : null);
+    if (q) { item.tag = q[0]; item.tagColor = q[1]; }
+    if (ch.a) { item.stamp = "{ico:history}"; }
+    return item;
+}
+
+function EdemHandler() {
+    var channels = null, byId = {}, menu = null, waiting = [];
+
+    function whenReady(fn) { if (channels) { fn(); } else { waiting.push(fn); } }
+
+    function load() {
+        getJSON(BASE + "/msx/channels.json", function(list) {
+            channels = list;
+            for (var i = 0; i < list.length; i++) { byId[list[i].i] = list[i]; }
+            getJSON(BASE + "/msx/menu.json", function(m) {
+                menu = m;
+                var w = waiting; waiting = [];
+                for (var j = 0; j < w.length; j++) { w[j](); }
+            });
+        }, function() {
+            TVXInteractionPlugin.error("Не удалось загрузить список каналов");
+        });
+    }
+
+    function buildMenu() {
+        var items = [{
+            icon: "star", label: "Избранное", extensionLabel: String(getFavs().length),
+            data: "request:interaction:fav@" + APP
+        }];
+        for (var i = 0; i < menu.length; i++) { items.push(menu[i]); }
+        items.push({ icon: "settings", label: "Настройки", data: "request:interaction:settings@" + APP });
+        return { headline: "Edem TV", menu: items };
+    }
+
+    function buildFavs() {
+        var favs = getFavs(), items = [];
+        for (var i = 0; i < favs.length; i++) {
+            if (byId[favs[i]]) { items.push(channelItem(byId[favs[i]])); }
+        }
+        if (!items.length) {
+            return {
+                cache: false, type: "list", headline: "Избранное",
+                items: [{
+                    type: "space", layout: "0,1,12,2", alignment: "center",
+                    headline: "{ico:star-border} Пока пусто",
+                    text: "Во время просмотра нажмите кнопку {ico:star} в панели плеера или откройте {ico:list} страницу канала, чтобы добавить его сюда."
+                }, {
+                    type: "button", layout: "4,4,4,1", label: "{ico:article} Открыть Новости",
+                    action: "content:" + menu[0].data
+                }]
+            };
+        }
+        return {
+            cache: false, type: "pages", headline: "Избранное", extension: items.length + " каналов",
+            template: { type: "separate", layout: "0,0,2,2", color: "msx-glass", imageFiller: "fit" },
+            items: items
+        };
+    }
+
+    function btn(layout, icon, label, action, extra) {
+        var b = { type: "button", layout: layout, label: "{ico:" + icon + "} " + label, action: action };
+        if (extra) { for (var k in extra) { b[k] = extra[k]; } }
+        return b;
+    }
+
+    function progItem(ch, p, now, y) {
+        var start = p[0], stop = p[1];
+        var live = start <= now && stop > now;
+        var past = stop <= now;
+        var inArchive = ch.a > 0 && start >= now - ch.a * 86400;
+        var item = {
+            type: "default", layout: "0," + y + ",12,1",
+            label: "{txt:msx-white-soft:" + dayLabel(start) + "}  " + hhmm(start) + "   " + esc(p[2])
+        };
+        if (live) {
+            item.extensionLabel = "{col:msx-red}В эфире";
+            item.action = playerAction(ch.u);
+            if (inArchive) { item.extensionLabel = "{col:msx-red}В эфире{col}  ·  OK — с начала"; item.action = playerAction(archiveUrl(ch.u, start, now)); }
+        } else if (past && inArchive) {
+            item.extensionIcon = "play-circle-outline";
+            item.action = playerAction(archiveUrl(ch.u, start, now));
+            item.playerLabel = ch.n + " · " + dayLabel(start) + " " + hhmm(start) + " · " + esc(p[2]);
+        } else {
+            item.enable = false;
+        }
+        if (item.action && !item.playerLabel) { item.playerLabel = ch.n + " · " + esc(p[2]); }
+        if (item.action) {
+            item.properties = {
+                "button:content:icon": "list",
+                "button:content:action": "content:request:interaction:ch:" + ch.i + "@" + APP,
+                "button:speed:icon": "star",
+                "button:speed:action": "interaction:commit:message:fav:" + ch.i
+            };
+        }
+        return item;
+    }
+
+    function buildChannel(ch, progs) {
+        var now = Math.floor(new Date().getTime() / 1000);
+        var fit = store("edem.fit") || "contain";
+        var fav = isFav(ch.i);
+        var first = [
+            btn("0,0,4,1", "play-arrow", "Прямой эфир", playerAction(ch.u), { playerLabel: ch.num + "  " + ch.f }),
+            btn("4,0,4,1", fav ? "star" : "star-border", fav ? "Убрать из избранного" : "В избранное",
+                "interaction:commit:message:fav:" + ch.i + ":r"),
+            btn("8,0,4,1", "swap-horiz", "Плеер телевизора", "video:" + ch.u, { playerLabel: ch.num + "  " + ch.f })
+        ];
+        for (var f = 0; f < FIT_ORDER.length; f++) {
+            var key = FIT_ORDER[f];
+            first.push(btn(f * 3 + ",1,3,1", key === fit ? "radio-button-checked" : "radio-button-unchecked",
+                FIT_NAMES[key], "[player:commit:message:fit:" + key + "|interaction:commit:message:setfit:" + key + "]"));
+        }
+        var pages = [];
+        if (!progs || !progs.length) {
+            first.push({ type: "space", layout: "0,2,12,3", alignment: "center",
+                text: ch.a ? "Программы передач для этого канала нет. Архив: " + ch.a + " дн." : "Программы передач для этого канала нет." });
+            pages.push({ items: first });
+        } else {
+            var cur = 0;
+            for (var i = 0; i < progs.length; i++) { if (progs[i][1] > now) { cur = i; break; } cur = i + 1; }
+            /* page 1: now + next */
+            var y = 2;
+            for (var j = cur; j < progs.length && y < 6; j++, y++) { first.push(progItem(ch, progs[j], now, y)); }
+            pages.push({ items: first });
+            /* archive pages: most recent first */
+            var page = [], row = 0;
+            for (var k = cur - 1; k >= 0; k--) {
+                if (ch.a <= 0 && progs[k][1] < now - 86400) { break; }
+                page.push(progItem(ch, progs[k], now, row));
+                row++;
+                if (row === 6) { pages.push({ headline: ch.n + " · архив", items: page }); page = []; row = 0; }
+            }
+            if (page.length) { pages.push({ headline: ch.n + " · архив", items: page }); }
+        }
+        return {
+            cache: false, type: "pages", headline: ch.num + "  " + ch.n,
+            extension: ch.g + (ch.a ? "  ·  архив " + ch.a + " дн." : ""),
+            pages: pages
+        };
+    }
+
+    function buildSettings() {
+        var fit = store("edem.fit") || "contain";
+        var items = [{ type: "space", layout: "0,0,12,1", headline: "Формат изображения по умолчанию" }];
+        for (var f = 0; f < FIT_ORDER.length; f++) {
+            var key = FIT_ORDER[f];
+            items.push(btn(f * 3 + ",1,3,1", key === fit ? "radio-button-checked" : "radio-button-unchecked",
+                FIT_NAMES[key], "interaction:commit:message:setfit:" + key + ":r"));
+        }
+        items.push({ type: "space", layout: "0,2,12,1", headline: "Избранное" });
+        items.push(btn("0,3,6,1", "delete-sweep", "Очистить избранное (" + getFavs().length + ")",
+            "interaction:commit:message:clearfav"));
+        items.push({ type: "space", layout: "0,5,12,1",
+            text: "{txt:msx-white-soft:Плеер: hls.js. Во время просмотра: {ico:list} — программа, архив и формат, {ico:star} — избранное.}" });
+        return { cache: false, type: "list", headline: "Настройки", items: items };
+    }
+
+    this.init = function() { load(); };
+    this.ready = function() {};
+    this.handleEvent = function(data) {};
+
+    this.handleData = function(data) {
+        var msg = data && (data.message || (data.data && data.data.action)) || "";
+        var reload = false;
+        if (/:r$/.test(msg)) { reload = true; msg = msg.substr(0, msg.length - 2); }
+        if (msg.indexOf("fav:") === 0) {
+            var id = msg.substr(4), favs = getFavs(), pos = favs.indexOf(id);
+            var ch = byId[id], name = ch ? ch.n : "Канал";
+            if (pos >= 0) {
+                favs.splice(pos, 1);
+                TVXInteractionPlugin.info(name + ": удалён из избранного", false, true);
+            } else {
+                favs.push(id);
+                TVXInteractionPlugin.success(name + ": добавлен в избранное", false, true);
+            }
+            setFavs(favs);
+        } else if (msg.indexOf("setfit:") === 0) {
+            store("edem.fit", msg.substr(7));
+            reload = true;
+        } else if (msg === "clearfav") {
+            setFavs([]);
+            TVXInteractionPlugin.info("Избранное очищено", false, true);
+            reload = true;
+        }
+        if (reload) { TVXInteractionPlugin.executeAction("reload:content"); }
+    };
+
+    this.handleRequest = function(dataId, data, callback) {
+        whenReady(function() {
+            if (dataId === "init") {
+                callback(buildMenu());
+            } else if (dataId === "fav") {
+                callback(buildFavs());
+            } else if (dataId === "settings") {
+                callback(buildSettings());
+            } else if (dataId.indexOf("ch:") === 0) {
+                var ch = byId[dataId.substr(3)];
+                if (!ch) { callback(); return; }
+                if (ch.e) {
+                    getJSON(BASE + "/epg/" + ch.i + ".json", function(p) { callback(buildChannel(ch, p)); },
+                        function() { callback(buildChannel(ch, null)); });
+                } else {
+                    callback(buildChannel(ch, null));
+                }
+            } else {
+                callback();
+            }
+        });
+    };
+}
+
+TVXPluginTools.onReady(function() {
+    TVXInteractionPlugin.setupHandler(new EdemHandler());
+    TVXInteractionPlugin.init();
+});
+</script>
+</head>
+<body></body>
+</html>
