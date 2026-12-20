@@ -142,7 +142,7 @@ function EdemHandler() {
         var past = stop <= now;
         var inArchive = ch.a > 0 && start >= now - ch.a * 86400;
         var item = {
-            type: "default", layout: "0," + y + ",12,1",
+            type: "button", layout: "0," + y + ",12,1", alignment: "left",
             label: "{txt:msx-white-soft:" + dayLabel(start) + "}  " + hhmm(start) + "   " + esc(p[2])
         };
         if (live) {
@@ -198,7 +198,8 @@ function EdemHandler() {
             /* archive pages: most recent first */
             var page = [], row = 0;
             for (var k = cur - 1; k >= 0; k--) {
-                if (ch.a <= 0 && progs[k][1] < now - 86400) { break; }
+                /* only programmes still in the archive are worth listing */
+                if (ch.a <= 0 || progs[k][0] < now - ch.a * 86400) { break; }
                 page.push(progItem(ch, progs[k], now, row));
                 row++;
                 if (row === 6) { pages.push({ headline: ch.n + " · архив", items: page }); page = []; row = 0; }
