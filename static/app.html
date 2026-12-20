@@ -146,11 +146,10 @@ function EdemHandler() {
             label: "{txt:msx-white-soft:" + dayLabel(start) + "}  " + hhmm(start) + "   " + esc(p[2])
         };
         if (live) {
-            item.extensionLabel = "{col:msx-red}В эфире";
-            item.action = playerAction(ch.u);
-            if (inArchive) { item.extensionLabel = "{col:msx-red}В эфире{col}  ·  OK — с начала"; item.action = playerAction(archiveUrl(ch.u, start, now)); }
+            item.label = "{col:msx-red}● В эфире{col}   " + item.label + (inArchive ? "   {txt:msx-white-soft:(OK — смотреть с начала)}" : "");
+            item.action = playerAction(inArchive ? archiveUrl(ch.u, start, now) : ch.u);
         } else if (past && inArchive) {
-            item.extensionIcon = "play-circle-outline";
+            item.label = "{ico:history}  " + item.label;
             item.action = playerAction(archiveUrl(ch.u, start, now));
             item.playerLabel = ch.n + " · " + dayLabel(start) + " " + hhmm(start) + " · " + esc(p[2]);
         } else {
