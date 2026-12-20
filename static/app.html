@@ -96,12 +96,13 @@ function EdemHandler() {
     }
 
     function buildMenu() {
-        var items = [{
-            icon: "star", label: "Избранное", extensionLabel: String(getFavs().length),
-            data: "request:interaction:fav@" + APP
-        }];
-        for (var i = 0; i < menu.length; i++) { items.push(menu[i]); }
-        items.push({ icon: "settings", label: "Настройки", data: "request:interaction:settings@" + APP });
+        var items = [];
+        for (var i = 0; i < menu.menu.length; i++) {
+            var m = menu.menu[i], c = {};
+            for (var k in m) { c[k] = m[k]; }
+            if (/interaction:fav@/.test(c.data || "")) { c.extensionLabel = String(getFavs().length); }
+            items.push(c);
+        }
         return { headline: "Edem TV", menu: items };
     }
 
@@ -119,7 +120,7 @@ function EdemHandler() {
                     text: "Во время просмотра нажмите кнопку {ico:star} в панели плеера или откройте {ico:list} страницу канала, чтобы добавить его сюда."
                 }, {
                     type: "button", layout: "4,4,4,1", label: "{ico:article} Открыть Новости",
-                    action: "content:" + menu[0].data
+                    action: "content:" + menu.menu[1].data
                 }]
             };
         }

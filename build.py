@@ -224,7 +224,11 @@ def main():
         menu.append({"icon": GROUPS.get(g, ("language", 50))[0], "label": label,
                      "extensionLabel": str(len(items)), "data": f"{BASE}/msx/g{gi}.json"})
 
-    dump("msx/menu.json", menu)
+    # a full MSX menu: works both as a plain start parameter (menu:.../menu.json)
+    # and through the interaction plugin (which adds the live favourites count)
+    dump("msx/menu.json", {"headline": "Edem TV", "menu": (
+        [{"icon": "star", "label": "Избранное", "data": f"request:interaction:fav@{APP}"}] + menu +
+        [{"icon": "settings", "label": "Настройки", "data": f"request:interaction:settings@{APP}"}])})
     dump("msx/channels.json", index)
     dump("msx/start.json", {"name": "Edem TV", "version": "3.0.0",
                             "parameter": f"menu:request:interaction:init@{APP}"})
