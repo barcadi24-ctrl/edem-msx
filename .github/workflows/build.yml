@@ -29,8 +29,10 @@ jobs:
         run: python build.py
 
       - name: Deploy to Cloudflare
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          wranglerVersion: "4"
-          command: deploy --name ${{ secrets.WORKER_NAME }}
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_NAME: ${{ secrets.WORKER_NAME }}
+        run: |
+          # strip stray spaces/newlines that can sneak in when pasting the token
+          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"
+          npx --yes wrangler@4 deploy --name "$(printf '%s' "$WORKER_NAME" | tr -d '[:space:]')"
