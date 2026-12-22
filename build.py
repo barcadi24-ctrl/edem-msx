@@ -227,7 +227,9 @@ def main():
     # a full MSX menu: works both as a plain start parameter (menu:.../menu.json)
     # and through the interaction plugin (which adds the live favourites count)
     dump("msx/menu.json", {"headline": "Edem TV", "menu": (
-        [{"icon": "star", "label": "Избранное", "data": f"request:interaction:fav@{APP}"}] + menu +
+        [{"icon": "star", "label": "Избранное", "data": f"request:interaction:fav@{APP}"},
+         # Gets TV app catalogue (its own MSX start page), shown as a section of this menu
+         {"icon": "apps", "label": "Gets TV", "data": "https://msx.getstv.com/msx.json"}] + menu +
         [{"icon": "settings", "label": "Настройки", "data": f"request:interaction:settings@{APP}"}])})
     dump("msx/channels.json", index)
     dump("msx/start.json", {"name": "Edem TV", "version": "3.0.0",
